@@ -18,3 +18,4 @@ Quick PyTorch visualizer app
 
   The app starts a local web server and opens the 3D visualization in your browser.
 
+[Simple demo](images/pyviz.png)
