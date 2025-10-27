@@ -1,170 +1,296 @@
+"""
+Standalone web-based visualizer for neural networks using Three.js.
+"""
+from typing import Dict, Any, List
 import numpy as np
 import json
 import webbrowser
 import tempfile
 import os
 import threading
+import logging
 from http.server import HTTPServer, SimpleHTTPRequestHandler
 import socketserver
+
+import torch
+
 from neural_network import SimpleNeuralNetwork
+from config import viz_config, server_config, network_config
+
+logger = logging.getLogger(__name__)
 
 
 class StandaloneVisualizer:
-    def __init__(self, network):
+    """
+    Standalone web-based visualizer for neural networks.
+
+    Creates an interactive 3D visualization of a neural network using Three.js,
+    served via a local HTTP server.
+    """
+
+    def __init__(self, network: SimpleNeuralNetwork):
+        """
+        Initialize the visualizer with a neural network.
+
+        Args:
+            network: SimpleNeuralNetwork instance to visualize
+        """
         self.network = network
+        logger.info("Standalone visualizer initialized")
         
-    def generate_network_data(self):
-        """Generate JSON data for the neural network"""
+    def generate_network_data(self) -> Dict[str, Any]:
+        """
+        Generate JSON-serializable data for the neural network visualization.
+
+        Returns:
+            Dictionary containing:
+                - layers: List of layer information with neurons
+                - connections: List of connections between neurons
+                - layer_names: List of layer names for display
+        """
+        logger.debug("Generating network data")
         layer_positions = self.network.get_layer_positions()
         connections = self.network.get_connections()
-        
+
+        # Generate sample activations
+        sample_input = torch.randn(1, self.network.layer_info[0].size)
+        with torch.no_grad():
+            activations = self.network.get_activations(sample_input)
+
         # Convert numpy arrays to lists for JSON serialization
-        network_data = {
-            'layers': [],
-            'connections': []
+        network_data: Dict[str, Any] = {
+            "layers": [],
+            "connections": [],
+            "layer_names": [],
         }
-        
+
         # Process layers
         for layer_idx, layer_data in enumerate(layer_positions):
+            layer_type = layer_data["type"]
+            layer_name = f"{layer_type.capitalize()} Layer"
+            if layer_type == "hidden":
+                hidden_idx = sum(
+                    1
+                    for i in range(layer_idx)
+                    if layer_positions[i]["type"] == "hidden"
+                )
+                layer_name = f"Hidden Layer {hidden_idx + 1}"
+
+            network_data["layer_names"].append(layer_name)
+
+            # Get activations for this layer
+            layer_activations = activations[layer_idx][0]  # Remove batch dimension
+
             layer_info = {
-                'id': layer_idx,
-                'type': layer_data['type'],
-                'size': layer_data['size'],
-                'neurons': []
+                "id": layer_idx,
+                "type": layer_type,
+                "size": layer_data["size"],
+                "name": layer_name,
+                "neurons": [],
             }
-            
-            for neuron_idx, pos in enumerate(layer_data['positions']):
+
+            for neuron_idx, pos in enumerate(layer_data["positions"]):
+                # Normalize activation to 0-1 range
+                activation = float(layer_activations[neuron_idx])
+                normalized_activation = max(
+                    network_config.min_random_activation,
+                    min(network_config.max_random_activation, abs(activation)),
+                )
+
                 neuron_info = {
-                    'id': neuron_idx,
-                    'position': pos.tolist(),
-                    'activation': np.random.random() * 0.8 + 0.2  # Random activation for demo
+                    "id": neuron_idx,
+                    "position": pos.tolist(),
+                    "activation": normalized_activation,
                 }
-                layer_info['neurons'].append(neuron_info)
-            
-            network_data['layers'].append(layer_info)
-        
+                layer_info["neurons"].append(neuron_info)
+
+            network_data["layers"].append(layer_info)
+
         # Process connections
         for layer_idx, layer_connections in enumerate(connections):
             for conn in layer_connections:
                 connection_info = {
-                    'from_layer': layer_idx,
-                    'to_layer': layer_idx + 1,
-                    'start_pos': conn['start'].tolist(),
-                    'end_pos': conn['end'].tolist(),
-                    'weight': float(conn['weight'])
+                    "from_layer": layer_idx,
+                    "to_layer": layer_idx + 1,
+                    "start_pos": conn["start"].tolist(),
+                    "end_pos": conn["end"].tolist(),
+                    "weight": float(conn["weight"]),
+                    "raw_weight": float(conn["raw_weight"]),
                 }
-                network_data['connections'].append(connection_info)
-        
+                network_data["connections"].append(connection_info)
+
+        logger.debug(
+            f"Generated data for {len(network_data['layers'])} layers with "
+            f"{len(network_data['connections'])} connections"
+        )
         return network_data
     
-    def generate_html(self):
-        """Generate HTML page with Three.js visualization"""
+    def generate_html(self) -> str:
+        """
+        Generate HTML page with enhanced Three.js visualization.
+
+        Returns:
+            Complete HTML page as a string
+        """
+        logger.debug("Generating HTML")
         network_data = self.generate_network_data()
-        
+
         html_content = f"""
 <!DOCTYPE html>
 <html>
 <head>
-    <title>Neural Network 3D Visualizer</title>
+    <title>Neural Network 3D Visualizer Plus</title>
     <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <style>
         body {{
             margin: 0;
             padding: 0;
             overflow: hidden;
-            font-family: Arial, sans-serif;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
             background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
         }}
-        
+
         #container {{
             position: relative;
             width: 100vw;
             height: 100vh;
         }}
-        
+
         #info-panel {{
             position: absolute;
             top: 20px;
             left: 20px;
-            background: rgba(255, 255, 255, 0.9);
+            background: rgba(255, 255, 255, 0.95);
             padding: 20px;
-            border-radius: 10px;
-            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
-            max-width: 300px;
+            border-radius: 12px;
+            box-shadow: 0 8px 16px rgba(0, 0, 0, 0.2);
+            max-width: 320px;
             z-index: 100;
+            max-height: 80vh;
+            overflow-y: auto;
         }}
-        
+
         #controls {{
             position: absolute;
             top: 20px;
             right: 20px;
-            background: rgba(255, 255, 255, 0.9);
+            background: rgba(255, 255, 255, 0.95);
             padding: 15px;
-            border-radius: 10px;
-            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+            border-radius: 12px;
+            box-shadow: 0 8px 16px rgba(0, 0, 0, 0.2);
             z-index: 100;
         }}
-        
+
+        #tooltip {{
+            position: absolute;
+            background: rgba(0, 0, 0, 0.9);
+            color: white;
+            padding: 10px 15px;
+            border-radius: 8px;
+            font-size: 12px;
+            pointer-events: none;
+            display: none;
+            z-index: 1000;
+            box-shadow: 0 4px 8px rgba(0, 0, 0, 0.3);
+        }}
+
         button {{
-            margin: 5px;
-            padding: 8px 16px;
+            display: block;
+            width: 100%;
+            margin: 5px 0;
+            padding: 10px 16px;
             border: none;
-            border-radius: 5px;
-            background: #667eea;
+            border-radius: 6px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
             color: white;
             cursor: pointer;
             font-size: 14px;
+            font-weight: 600;
+            transition: transform 0.2s, box-shadow 0.2s;
         }}
-        
+
         button:hover {{
-            background: #5a67d8;
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(102, 126, 234, 0.4);
         }}
-        
+
+        button:active {{
+            transform: translateY(0);
+        }}
+
+        button:disabled {{
+            opacity: 0.5;
+            cursor: not-allowed;
+            transform: none;
+        }}
+
         h1 {{
             margin: 0 0 15px 0;
             color: #333;
             font-size: 24px;
         }}
-        
+
         h2 {{
             margin: 15px 0 10px 0;
             color: #555;
             font-size: 18px;
         }}
-        
+
         .layer-info {{
             margin: 8px 0;
-            padding: 8px;
-            background: #f0f0f0;
-            border-radius: 5px;
+            padding: 10px;
+            background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%);
+            border-radius: 8px;
             font-size: 14px;
+            box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
         }}
-        
+
         .legend {{
-            margin-top: 15px;
+            margin-top: 20px;
         }}
-        
+
         .legend-item {{
             display: flex;
             align-items: center;
-            margin: 5px 0;
-            font-size: 12px;
+            margin: 8px 0;
+            font-size: 13px;
         }}
-        
+
         .legend-color {{
-            width: 20px;
-            height: 20px;
+            width: 24px;
+            height: 24px;
             border-radius: 50%;
-            margin-right: 10px;
+            margin-right: 12px;
+            box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
+        }}
+
+        .control-group {{
+            margin-bottom: 15px;
+            padding-bottom: 15px;
+            border-bottom: 1px solid #e0e0e0;
+        }}
+
+        .control-group:last-child {{
+            border-bottom: none;
+            margin-bottom: 0;
+            padding-bottom: 0;
+        }}
+
+        .control-label {{
+            font-size: 12px;
+            color: #666;
+            margin-bottom: 5px;
+            font-weight: 600;
         }}
     </style>
 </head>
 <body>
     <div id="container">
         <div id="info-panel">
-            <h1>Neural Network</h1>
+            <h1>Neural Network Visualizer+</h1>
             <div id="network-info"></div>
-            
+
             <div class="legend">
                 <h2>Legend</h2>
                 <div class="legend-item">
@@ -181,12 +307,28 @@ class StandaloneVisualizer:
                 </div>
             </div>
         </div>
-        
+
         <div id="controls">
-            <button onclick="resetView()">Reset View</button>
-            <button onclick="randomizeActivations()">Randomize</button>
-            <button onclick="toggleConnections()">Toggle Connections</button>
+            <div class="control-group">
+                <div class="control-label">View Controls</div>
+                <button onclick="resetView()">Reset View</button>
+                <button onclick="toggleLabels()">Toggle Labels</button>
+            </div>
+
+            <div class="control-group">
+                <div class="control-label">Network Controls</div>
+                <button onclick="randomizeActivations()">Randomize</button>
+                <button onclick="animateForwardPass()" id="animate-btn">Animate Forward Pass</button>
+            </div>
+
+            <div class="control-group">
+                <div class="control-label">Display Options</div>
+                <button onclick="toggleConnections()">Toggle Connections</button>
+                <button onclick="takeScreenshot()">Save Screenshot</button>
+            </div>
         </div>
+
+        <div id="tooltip"></div>
     </div>
 
     <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
