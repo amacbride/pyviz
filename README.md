@@ -15,7 +15,7 @@ An enhanced, professional PyTorch neural network visualizer with interactive 3D 
 - **Interactive tooltips** on hover showing neuron details
 - **Forward pass animation** to visualize data flow through the network
 - **Toggle connections** visibility for clearer viewing
-- **Screenshot export** functionality to save visualizations
+- **Thesis-quality export** - SVG (vector), PDF, and 4K PNG formats perfect for academic publications
 
 ### Architecture & Code Quality
 - **Full type hints** throughout the codebase for better IDE support and type safety
@@ -86,7 +86,83 @@ Once the visualizer is running:
 - **Randomize**: Generate new random activations
 - **Animate Forward Pass**: Show data flowing through network
 - **Toggle Connections**: Show/hide connection lines
-- **Save Screenshot**: Export current view as image
+- **Export for Thesis**: Open export dialog with SVG, PDF, and PNG options
+
+## Exporting for Thesis/Publications
+
+PyViz Plus provides high-quality export options specifically designed for academic use:
+
+### Export Formats
+
+Click **"Export for Thesis"** to access three export formats:
+
+#### 📄 SVG (Recommended for LaTeX)
+- **Vector graphics** - infinitely scalable without quality loss
+- **Perfect for LaTeX** documents and academic papers
+- **Accessibility**: Includes title and description metadata
+- **File size**: Compact and efficient
+- **Best for**: LaTeX theses, journal papers, vector-based workflows
+
+```latex
+% Example LaTeX usage:
+\begin{figure}[h]
+    \centering
+    \includegraphics[width=0.8\textwidth]{neural_network_visualization.svg}
+    \caption{Neural network architecture visualization}
+    \label{fig:network}
+\end{figure}
+```
+
+#### 📕 PDF (Ready for Documents)
+- **Vector graphics** embedded in PDF
+- **Includes metadata**: Architecture description, generation date
+- **A4 format**: Automatically fits to page
+- **Best for**: Direct insertion into Word, PowerPoint, or PDF documents
+
+#### 🖼️ PNG (High Resolution)
+- **4K resolution** (3840×2160) when using "Thesis Quality" setting
+- **Raster format** with anti-aliasing
+- **Best for**: Presentations, posters, when vector formats aren't supported
+
+### Quality Settings
+
+Choose from three quality presets:
+
+1. **Standard** (1920×1080) - Good for web and quick previews
+2. **High Quality** (2560×1440) - Excellent for most publications
+3. **Thesis Quality** (3840×2160) - 4K resolution for maximum detail
+
+### Export Tips for Best Results
+
+1. **Position your view first**: Rotate and zoom to the perfect angle before exporting
+2. **Toggle connections**: Hide connections if they clutter the visualization
+3. **Choose SVG for papers**: Vector format ensures crisp printing at any size
+4. **Use descriptive filenames**: The filename field accepts custom names
+5. **Test before final export**: Preview the view to ensure everything looks right
+
+### Example Workflow for Thesis
+
+1. Open the visualizer with your network architecture
+2. Adjust the view to show the network clearly
+3. Click "Export for Thesis"
+4. Select "Thesis Quality" setting
+5. Enter filename (e.g., "chapter3_network_architecture")
+6. Click "SVG (Vector)" for LaTeX or "PDF (Vector)" for Word
+7. File downloads automatically to your Downloads folder
+
+### Troubleshooting Exports
+
+**SVG appears blank:**
+- Some older PDF viewers don't support SVG well. Use Adobe Acrobat or modern browsers to view.
+- For LaTeX, ensure you have `\usepackage{svg}` or convert to PDF first.
+
+**PDF is low quality:**
+- Ensure you selected "Thesis Quality" before exporting
+- The export renders at the selected resolution regardless of your screen size
+
+**File size is large:**
+- PNG files at 4K will be 5-15 MB. This is normal for high-quality raster images.
+- SVG files are typically much smaller (100-500 KB) as they're vector-based.
 
 ## Configuration
 
@@ -195,13 +271,14 @@ This enhanced version includes:
 
 1. **Type Safety**: Full type hints and validation
 2. **Better Architecture**: Dataclasses, configuration management, logging
-3. **Enhanced Visualization**: Layer labels, tooltips, animations, screenshots
-4. **Professional Code Quality**: Comprehensive docstrings, error handling
-5. **Testing**: Unit tests with extensive coverage
-6. **Better UX**: Improved UI, grouped controls, better feedback
-7. **Documentation**: Comprehensive README and inline documentation
-8. **Configurability**: Easy customization via config.py
-9. **Extensibility**: Clean architecture for easy extension
+3. **Enhanced Visualization**: Layer labels, tooltips, animations
+4. **Thesis-Ready Export**: SVG, PDF, and high-res PNG export at up to 4K resolution
+5. **Professional Code Quality**: Comprehensive docstrings, error handling
+6. **Testing**: Unit tests with extensive coverage
+7. **Better UX**: Improved UI, grouped controls, export dialog
+8. **Documentation**: Comprehensive README with export guide and LaTeX examples
+9. **Configurability**: Easy customization via config.py
+10. **Extensibility**: Clean architecture for easy extension
 
 ## Requirements
 

@@ -43,6 +43,11 @@ class VisualizationConfig:
     export_height: int = 1080
     export_quality: int = 95  # For JPEG, 0-100
 
+    # High-quality export settings for thesis/publications
+    thesis_export_width: int = 3840  # 4K resolution
+    thesis_export_height: int = 2160
+    svg_precision: int = 3  # Decimal precision for SVG coordinates
+
 
 @dataclass
 class NetworkConfig:
